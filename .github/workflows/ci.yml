@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.14.10'
       - run: python -m unittest discover -v
       - run: python disk_explorer.py --help
       - run: python disk_explorer.py --version
@@ -34,10 +34,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.14.10'
           architecture: x64
       - run: python -m pip install pyinstaller==6.22.3
-      - run: python -m PyInstaller --noconfirm --clean --onedir --name disk-explorer disk_explorer.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --exclude-module ssl --exclude-module _ssl --exclude-module _hashlib --name disk-explorer disk_explorer.py
       - shell: pwsh
         run: |
           & ./dist/disk-explorer/disk-explorer.exe --help
@@ -49,6 +49,10 @@ jobs:
           & ./dist/disk-explorer/disk-explorer.exe smoke --report smoke-report.json
           if ($LASTEXITCODE -ne 0) { throw "Scan failed" }
           if ((Get-Content smoke-report.json | ConvertFrom-Json).counts.files -ne 1) { throw "Incorrect scan count" }
+          # Confirm the frozen interactive prompt retries an invalid path.
+          $response = @("missing-smoke-directory", "smoke", "") | & ./dist/disk-explorer/disk-explorer.exe --interactive 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Interactive scan failed' }
+          if (($response | Out-String) -notmatch 'Invalid folder') { throw 'Interactive retry not observed' }
       - run: python package_windows.py
       - uses: actions/upload-artifact@v4
         with:
