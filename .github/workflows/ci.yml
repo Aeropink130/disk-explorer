@@ -1,0 +1,58 @@
+name: Test and build beta
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -v
+      - run: python disk_explorer.py --help
+      - run: python disk_explorer.py --version
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install pyinstaller==6.22.3
+      - run: python -m PyInstaller --noconfirm --clean --onedir --name disk-explorer disk_explorer.py
+      - shell: pwsh
+        run: |
+          & ./dist/disk-explorer/disk-explorer.exe --help
+          if ($LASTEXITCODE -ne 0) { throw 'Executable help failed' }
+          & ./dist/disk-explorer/disk-explorer.exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'Executable version failed' }
+          New-Item -ItemType Directory -Path smoke | Out-Null
+          Set-Content smoke/sample.txt "sample"
+          & ./dist/disk-explorer/disk-explorer.exe smoke --report smoke-report.json
+          if ($LASTEXITCODE -ne 0) { throw "Scan failed" }
+          if ((Get-Content smoke-report.json | ConvertFrom-Json).counts.files -ne 1) { throw "Incorrect scan count" }
+      - run: python package_windows.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-explorer-windows-x64
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
