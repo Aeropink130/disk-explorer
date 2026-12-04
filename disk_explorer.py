@@ -113,7 +113,18 @@ def main():
         if a.path or a.appdata or a.report: p.error('--interactive cannot be combined with a path, --appdata or --report')
         try:
             print('Aeropink Disk Explorer | Read-only storage analysis')
-            a.path = input('Folder to scan (Enter = home): ').strip().strip('"') or str(Path.home())
+            while True:
+                entered = input(f'Folder path (press Enter for your user folder: {Path.home()}): ').strip().strip('"')
+                candidate = Path(os.path.abspath(os.path.expanduser(entered or str(Path.home()))))
+                try:
+                    info = candidate.lstat()
+                    if linklike(info) or not stat.S_ISDIR(info.st_mode):
+                        raise ValueError('Choose a real directory, not a file or link')
+                except (OSError, ValueError) as exc:
+                    print(f'Invalid folder: {exc}. Try again, or press Ctrl+C to cancel.', file=sys.stderr)
+                    continue
+                a.path = str(candidate)
+                break
             a.report = input('New report path (.html/.txt/.csv/.json, Enter = none): ').strip().strip('"') or None
         except (EOFError, KeyboardInterrupt): return 130
     if a.appdata and a.path: p.error('Choose a path or --appdata, not both')

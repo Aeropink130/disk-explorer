@@ -1,7 +1,8 @@
 import tempfile
 from pathlib import Path
 import unittest
-from disk_explorer import scan, write_report
+from unittest.mock import patch
+from disk_explorer import main, scan, write_report
 
 class DiskTests(unittest.TestCase):
     def test_sizes_nested_excluded_and_cache(self):
@@ -47,5 +48,21 @@ class DiskTests(unittest.TestCase):
             result = scan(t)
             self.assertEqual(result['logical_bytes'], 0)
             self.assertEqual(result['counts']['files'], 0)
+
+    def test_interactive_reprompts_for_missing_directory(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            with patch('sys.argv', ['disk_explorer.py', '--interactive']), patch('builtins.input', side_effect=[str(root/'missing'), str(root), '']), patch('sys.stdout'), patch('sys.stderr') as err:
+                self.assertEqual(main(), 0)
+                self.assertIn('Invalid folder', ''.join(str(c) for c in err.write.call_args_list))
+
+    def test_interactive_empty_uses_home(self):
+        with tempfile.TemporaryDirectory() as t:
+            with patch('sys.argv', ['disk_explorer.py', '--interactive']), patch('disk_explorer.Path.home', return_value=Path(t)), patch('builtins.input', side_effect=['', '']), patch('sys.stdout'), patch('sys.stderr'):
+                self.assertEqual(main(), 0)
+
+    def test_interactive_cancel(self):
+        with patch('sys.argv', ['disk_explorer.py', '--interactive']), patch('builtins.input', side_effect=KeyboardInterrupt), patch('sys.stdout'):
+            self.assertEqual(main(), 130)
 
 if __name__=='__main__': unittest.main()
